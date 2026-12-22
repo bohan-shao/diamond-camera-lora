@@ -8,7 +8,7 @@ Can a next-frame diffusion model follow a camera reversal while preserving the s
 
 ## Findings
 
-**41.0% lower frame-difference MAE** relative to the commanded one-pixel shift baseline on the return path. The score averages 64 held-out scenes, three paired inference seeds and three training runs. The reference renderer moves the foreground twice as fast as the middle layer. One global shift cannot model this parallax.
+**41.0% lower frame-difference MAE** relative to the commanded one-pixel shift baseline on the return path. Against a frozen-frame baseline the reduction was **21.4%**. The score averages 64 held-out scenes, three paired inference seeds and three training runs. The reference renderer moves the foreground twice as fast as the middle layer. One global shift cannot model this parallax.
 
 | Return path | RGB MAE ↓ | Frame-difference MAE ↓ |
 |---|---:|---:|
@@ -17,6 +17,20 @@ Can a next-frame diffusion model follow a camera reversal while preserving the s
 | LoRA, mean of three training runs | 0.02542 | 0.01688 |
 
 **Why the end frame is misleading.** A frozen image has zero error at the return endpoint. In the [demo](https://bohan-shao.github.io/diamond-camera-lora/), compare the midpoint and the last frame, then switch to the straight path. Watch the windows and rooflines drift. The test covers short horizontal motion in synthetic data. It does not establish long-term memory or transfer to real game footage.
+
+## Inspect training and failure cases
+
+Use **Zoom** in the [demo](https://bohan-shao.github.io/diamond-camera-lora/) to compare the same 22 × 22 crop across all outputs. Follow the roofline from the midpoint back to the start. Mean frame-difference error improves while fine details still drift. The one-pixel shift has lower error on the final return frame than LoRA.
+
+Switch **LoRA results** between the displayed run and all three runs. The table aggregates all three inference seeds for each training run. The interactive frames always use training seed 20261221 and noise seed 713. The training plots show the denoising loss, validation trajectory and selected checkpoint for each run.
+
+| Training seed | Device | Frame-difference MAE ↓ | Validation log |
+|---|---|---:|---|
+| 20261221 | M4 | 0.01701 | [Trace](results/training.json) |
+| 81 | A40 | 0.01660 | [Trace](replications/81/training.json) |
+| 1729 | A40 | 0.01704 | [Trace](replications/1729/training.json) |
+
+Run `python summarize.py` with a standard Python installation to rebuild the charts and check both claimed improvements against 64 × 3 paired observations per run. To generate your own adapter, install the [dependencies](requirements.txt) in a fresh checkout and run `python train.py`. The best validation checkpoint is saved to `results/best.pt`. Model weights are excluded from this repository.
 
 ## Experiment
 

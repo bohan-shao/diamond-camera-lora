@@ -1,4 +1,5 @@
 'use strict';
+let yawMode=false, magnify=false;
 const $ = id => document.getElementById(id);
 const ray = document.documentElement.dataset.study === 'ray';
 const count = ray ? 13 : 64, start = ray ? 2 : 30000;
@@ -26,8 +27,13 @@ const htmlRow = arr=>arr.map(s=>'<td>'+s+'</td>').join('');
 function showMetrics(){
   const format=ray?['Strategy','PSNR ↑','SSIM ↑','LPIPS ↓','Final PSNR ↑','Direction match ↑']:['Method','Pixel MAE ↓','Frame Δ MAE ↓','PSNR ↑','Final MAE ↓'];
   let content='<thead><tr>'+format.map(f=>'<th>'+f+'</th>').join('')+'</tr></thead><tbody>';
+  const averaged=$('aggregate').value==='all';
   const rows=ray ? study[route.value].summary : Object.entries(study.summary[route.value]).map(([method,values])=>({method,...values}));
   for(const r of rows){
+    if (averaged && r.method==='lora') {
+      for (const key of ['mae','delta_mae','psnr','last_mae'])
+        r[key]=runs.reduce((sum,v)=>sum+v[route.value][key],0)/runs.length;
+    }
     const k=r.method,cls=[a.value,b.value].includes(k)?'active':(!choices.includes(k)?'control':'');
     const numbers=ray?[metric(r.psnr),metric(r.ssim,4),metric(r.lpips,4),metric(r.end_psnr),metric(r.correct_sign*100,1)+'%'] :
       [metric(r.mae,5),metric(r.delta_mae,5),metric(r.psnr),metric(r.last_mae,5)];
@@ -36,7 +42,8 @@ function showMetrics(){
   $('metrics').innerHTML=content+'</tbody>';
   const title=route.selectedOptions[0].textContent;
   $('scope').textContent=ray?title+' · 13 scenes × 2 noise seeds. Direction is estimated from first-to-last frame registration. Frozen view and direct projection bypass the model.':
-    title+' · 64 scenes × 3 inference seeds, training seed 20261221. Frame Δ MAE measures error in the change between consecutive frames.';
+    title+' · 64 scenes × 3 inference seeds, '+(averaged?'LoRA averaged over three runs. Reverse actions uses the displayed run.':'training seed 20261221.')+' Frame Δ MAE measures error in the change between consecutive frames.';
+  showRuns();
   $('csv').href=ray?(route.value==='original'?'results':'results_reversed')+'/all_metrics.csv':'results/per_scene.csv';
   $('reel').href=ray?(route.value==='original'?'results':'results_reversed')+'/compare_'+$('seed').value+'.mp4':'results/comparison.mp4';
 }
@@ -81,7 +88,10 @@ function paint(){
   const names=['truth',a.value,b.value];
   canvases.forEach((c,i)=>{
     const sx=ray?0:f*width,sy=ray?f*height:study.models.indexOf(names[i])*height;
-    c.getContext('2d').drawImage(frameSet[i],sx,sy,width,height,0,0,width,height);
+    const ctx=c.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    if(magnify)ctx.drawImage(frameSet[i],sx+Number($('cropX').value),sy+Number($('cropY').value),22,22,0,0,width,height);
+    else ctx.drawImage(frameSet[i],sx,sy,width,height,0,0,width,height);
   });
   $('time').textContent='Frame '+String(ray?f+1:f).padStart(2,'0')+' / '+(ray?17:last);
   const pos=dir*(ray?4+f:route.value==='return'&&f>6?12-f:f);
@@ -134,4 +144,46 @@ $('chart').onclick=e=>{
   seek.value=Math.round(((e.clientX-rect.left)*620/rect.width-60)/541*last);paint();
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+function graph(node, steps, series, palette, precision, log=false, mark=false) {
+  const transform=v=>log?Math.log10(v):v;
+  const nums=series.flat().map(transform);
+  const lo=Math.min(...nums),hi=Math.max(...nums);
+  const x=i=>61+392*(steps[i]-steps[0])/(steps.at(-1)-steps[0]);
+  const y=v=>167-135*(transform(v)-lo)/(hi-lo||1);
+  let html='<svg class="spark" viewBox="0 0 494 212" font-size="12" role="img" aria-label="'+node.id+' by '+(ray?'record count':'training step')+'">';
+  for(let i=0;i<=4;i++){
+    const pos=167-i*135/4, tick=lo+(hi-lo)*i/4;
+    html+='<path d="M61 '+pos+' H453" stroke="var(--line)"/><text x="53" y="'+(pos+4)+'" text-anchor="end" fill="var(--muted)">'+(log?10**tick:tick).toFixed(precision)+'</text>';
+  }
+  steps.forEach((step,i)=>{
+    if(steps.length>6 && step%300 && i!==0)return;
+    html+='<text x="'+x(i)+'" y="193" text-anchor="middle" fill="var(--muted)">'+step+'</text>';
+  });
+  series.forEach((vs,n)=>{
+    const color=palette[n];
+    html+='<polyline fill="none" stroke="'+color+'" stroke-width="2.4" stroke-linejoin="round" points="'+vs.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/>';
+    vs.forEach((v,i)=>{
+      if(mark && vs.indexOf(Math.min(...vs))===i)html+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="7" stroke="'+color+'" fill="none"/>';
+      html+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(vs.length>6?2:4)+'" fill="'+color+'"><title>'+steps[i]+' · '+v.toFixed(5)+'</title></circle>';
+    });
+  });
+  node.innerHTML=html+'</svg>';
+}
+const palette=['#5549c4','#008674','#c6691a'];
+function showRuns(){
+  $('runDetails').innerHTML='<thead><tr><th>Training seed</th><th>Selected step</th><th>Pixel MAE ↓</th><th>Frame Δ MAE ↓</th></tr></thead><tbody>'+
+    runs.map(r=>'<tr>'+htmlRow([r.seed,r.chosen,r[route.value].mae.toFixed(5),r[route.value].delta_mae.toFixed(5)])+'</tr>').join('')+'</tbody>';
+}
+$('aggregate').onchange=showMetrics;
+$('key').innerHTML=runs.map((r,i)=>'<b style="--ink:'+palette[i]+'">'+r.seed+(i?' · A40':' · M4')+'</b>').join('');
+graph($('loss'),runs[0].loss.map((v,i)=>(i+1)*50),runs.map(r=>r.loss),palette,3,true);
+graph($('validation'),[300,600,900,1200,1500],runs.map(r=>r.validation),palette,4,false,true);
+$('detail').onclick=()=>{
+  magnify=!magnify;
+  $('detail').setAttribute('aria-pressed',magnify);
+  $('detail').textContent=magnify?'Full frame':'Zoom 3×';
+  $('zone').hidden=!magnify;
+  paint();
+};
+$('cropX').oninput=$('cropY').oninput=paint;
 refresh();
