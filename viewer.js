@@ -107,7 +107,7 @@ function plot(f){
     svg+='<path stroke="var(--line)" d="M60 '+y(val)+'H601"/><text x="51" y="'+(y(val)+5)+'" text-anchor="end">'+metric(val,ray?1:3)+'</text>';
     svg+='<text x="'+x(i*last/4)+'" y="180" text-anchor="middle">'+i*last/4+'</text>';
   }
-  svg+='<path stroke="#819090" stroke-dasharray="4 3" d="M'+x(f)+' 10V155"/>';
+  svg+='<path stroke="#888" stroke-dasharray="4 3" d="M'+x(f)+' 10V155"/>';
   series.forEach((arr,i)=>{
     svg+='<polyline stroke="'+colors[i]+'" stroke-width="3" stroke-linejoin="round" fill="none" points="'+arr.map((v,j)=>x(j)+','+y(v)).join(' ')+'"/>';
     svg+='<circle r="5" fill="'+colors[i]+'" stroke="white" stroke-width="1.5" cx="'+x(f)+'" cy="'+y(arr[f])+'"/>';
@@ -169,7 +169,7 @@ function graph(node, steps, series, palette, precision, log=false, mark=false) {
   });
   node.innerHTML=html+'</svg>';
 }
-const palette=['#5549c4','#008674','#c6691a'];
+const palette=['#111','#626262','#858585'];
 function showRuns(){
   $('runDetails').innerHTML='<thead><tr><th>Training seed</th><th>Selected step</th><th>Pixel MAE ↓</th><th>Frame Δ MAE ↓</th></tr></thead><tbody>'+
     runs.map(r=>'<tr>'+htmlRow([r.seed,r.chosen,r[route.value].mae.toFixed(5),r[route.value].delta_mae.toFixed(5)])+'</tr>').join('')+'</tbody>';
