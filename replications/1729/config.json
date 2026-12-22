@@ -1,0 +1,25 @@
+{
+  "seed": 1729,
+  "rank": 8,
+  "batch": 6,
+  "steps": 1500,
+  "device": "cuda",
+  "torch": "2.10.0+cu128",
+  "splits": {
+    "train": [
+      10000,
+      512
+    ],
+    "val": [
+      20000,
+      24
+    ],
+    "test": [
+      30000,
+      64
+    ]
+  },
+  "base_sha256": "f47785b7c746baa041a136cd49786766256a1b492b94e7745fa24fce40ccf4b5",
+  "trainable": 115601,
+  "base": 4406851
+}

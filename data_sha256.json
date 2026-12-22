@@ -1,0 +1,6 @@
+{
+  "train_return": "c9f0a370aa0d2a68b6c794d43fd7de45aa115621a5512ee20af33a1f8039c342",
+  "val_return": "55a6bb2983aca0d846d0e69d7a89dc07eebe2353f4c82bfb682952b6cfda7be1",
+  "test_return": "719f45060d8ae1b80a440da60514de68833c3f197d93dec62d33be43aeab8932",
+  "test_straight": "ec04a890a9074635aab2e8b54a96d5def515d215d63764dd92c79c4bb8f54b38"
+}

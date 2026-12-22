@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>镜头折返实验 · DIAMOND LoRA</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1421;color:#f4f7fb;font:16px/1.65 system-ui;margin:0}
+main{width:min(1120px,94%);margin:4vh auto 8vh}header{display:flex;justify-content:space-between;align-items:center;color:#7ce0cd;letter-spacing:2px;font-weight:700;font-size:13px}
+h1{font-size:clamp(26px,4vw,40px);margin:20px 0 0}p{color:#b7c7db;margin:8px 0 18px}h2{margin:32px 0 6px;font-size:22px}
+button,select{font:inherit;cursor:pointer;color:white;background:#1f3047;border-radius:7px;padding:7px 14px;border:1px solid #374a62}
+button:hover,select:hover{background:#364860}#play{background:#82e4cf;color:#0c1421;font-weight:bold;min-width:84px}
+nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 8px}
+#scrub{flex:1;min-width:145px;accent-color:#82e4cf}#time{font-variant-numeric:tabular-nums;min-width:130px;text-align:right}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}figure{margin:0}canvas{width:100%;display:block;image-rendering:pixelated;border-radius:6px}
+figcaption{padding:8px 0;font-weight:650}figure:nth-child(3),.hi{color:#82e4cf}small{color:#a6b7cd}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:10px 12px;border-bottom:1px solid #2b3c50}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:#a6b7cd}
+article{padding:18px 20px;background:#152236;border-radius:12px;margin-top:16px;overflow:auto}
+#chart{width:100%;min-width:530px;display:block}#legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px}a{color:#90d8ff}
+@media(max-width:760px){section{grid-template-columns:repeat(2,1fr)}article{padding:12px}header{font-size:11px}td,th{padding:8px}}
+</style>
+<main>
+<header><span>DIAMOND　/　LoRA</span><span>64 × 64　·　4 → 12</span></header>
+<h1>镜头转回来，城市还一样吗？</h1>
+<p>用四帧真实画面启动模型，再输入移动指令，连续生成十二帧。天空保持静止，中景和前景分别移动一格和两格。观察窗灯是否消失、轮廓是否变形，以及镜头反向时的响应。</p>
+<nav><select id="path" aria-label="路线"><option value="return">平移六步后折返</option><option value="straight">连续平移十二步</option></select>
+<select id="scene" aria-label="场景"></select><select id="control" aria-label="对照"><option value="3">单层平移</option><option value="4">复制末帧</option><option value="5">LoRA 反向指令</option></select>
+<button id="play">播放</button><input type="range" id="scrub" aria-label="帧序号" min="0" max="12" value="6"><span id="time"></span></nav>
+<section id="panels"></section>
+<small>画面取自噪声种子 713。第 0 帧是最后一张输入图。第四栏可切换对照，反向指令只改预测阶段的动作。</small>
+<h2>逐帧误差</h2><p>以下统计覆盖所选路线的全部 64 个测试场景，每个场景使用 3 组相同的噪声进行配对比较。</p>
+<article><div id="legend"></div><svg id="chart" viewBox="0 0 920 220"></svg></article>
+<h2>测试集结果</h2>
+<article><table><thead><tr><th>方法</th><th>像素 MAE ↓</th><th>PSNR ↑</th><th>帧差误差 ↓</th><th>末帧 MAE ↓</th><th>方向准确率 ↑</th><th>运动幅度比</th></tr></thead><tbody id="metrics"></tbody></table></article>
+<p id="interval"></p>
+<p>MAE 在 0–1 的 RGB 范围内计算。帧差误差衡量预测与真实画面的相邻帧变化之差。方向由中景区域的水平块匹配估计，静止或并列均判错。运动幅度比接近 1 较好，噪声也会抬高它。折返时复制末帧可获得零终点误差，因此需结合完整轨迹判断。</p>
+<h2>实验范围</h2><p>微调对象是 <a href="https://github.com/eloialonso/diamond">DIAMOND</a> 的动作条件下一帧扩散模型。训练集含 512 个程序生成的场景，验证集 24 个，按折返路线平均误差选择检查点。测试考察同一生成器下的新城市和两种轨迹。单层平移已知中景速度。实验未测试真实游戏视频、三维旋转或长时记忆。</p>
+</main>
+<script>
+const scores=__SCORES__,curves=__CURVES__,frames=__FRAMES__;
+const $=id=>document.getElementById(id),names=['真实画面','预训练模型','LoRA 微调','单层平移','复制末帧','LoRA 反向指令'],ids=['truth','base','lora','shift','copy','reversed'],colors=['','#fe9f79','#82e4cf','#9fbaff','#e7c57a','#d4a6f6'];
+let timer=0, atlas=new Image(), ready=false;
+for(let i=0;i<64;i++)$('scene').add(new Option('场景 '+(30000+i),i));
+for(let i=0;i<4;i++)$('panels').insertAdjacentHTML('beforeend','<figure><figcaption></figcaption><canvas width="64" height="64"></canvas></figure>');
+function draw(){
+ let t=+$('scrub').value, dir=(+$('scene').value%2===0)!==($('path').value==='return'&&t>6);
+ $('time').textContent=t?'第 '+t+' / 12 帧　'+(dir?'→':'←'):'输入末帧';
+ document.querySelectorAll('figure').forEach((fig,i)=>{let j=i===3?+$('control').value:i;
+ fig.firstChild.textContent=names[j];if(ready)fig.lastChild.getContext('2d').drawImage(atlas,64*t,64*j,64,64,0,0,64,64)});
+}
+function refresh(){
+ let p=$('path').value,s=scores[p],c=curves[p]; ready=false;atlas.onload=()=>{ready=true;draw()};atlas.src='data:image/png;base64,'+frames[p][+$('scene').value];
+ let rows='',key='',grid='',lines='',max=Math.ceil(Math.max(...Object.values(c).flat())*10)/10;
+ for(let i=0;i<=4;i++){let y=14+43*i;grid+='<path stroke="#34465e" d="M62 '+y+'H900"/><text x="5" y="'+(y+5)+'">'+(max*(4-i)/4).toFixed(3)+'</text>'}
+ for(let t=0;t<12;t++)grid+='<text x="'+(58+76*t)+'" y="210">'+(t+1)+'</text>';
+ for(let i of [1,2,3,4,5]){let id=ids[i];key+='<span style="color:'+colors[i]+'">● '+names[i]+'</span>';
+ lines+='<polyline stroke="'+colors[i]+'" stroke-width="3" fill="none" points="'+c[id].map((v,t)=>(62+t*76)+','+(186-v*172/max)).join(' ')+'"/>';
+ rows+='<tr class="'+(i===2?'hi':'')+'"><td>'+names[i]+'</td>'+['mae','psnr','delta_mae','last_mae','direction','motion_ratio'].map(k=>'<td>'+(k==='direction'?(s[k][id]*100).toFixed(1)+'%':s[k][id].toFixed(k==='psnr'?2:4))+'</td>').join('')+'</tr>'}
+ $('metrics').innerHTML=rows;$('legend').innerHTML=key;$('chart').innerHTML='<g fill="#b7c7db" font-size="14">'+grid+lines+'</g>';
+ let [m,l,h]=s.mae.lora_minus_base;$('interval').textContent='LoRA 减去预训练模型的平均 MAE 差为 '+m.toFixed(4)+'，按场景配对重采样 10,000 次的 95% 区间为 ['+l.toFixed(4)+', '+h.toFixed(4)+']。';
+}
+function stop(){clearInterval(timer);timer=0;$('play').textContent='播放'}
+$('play').onclick=()=>{if(timer)return stop();$('play').textContent='暂停';$('scrub').value=0;draw();timer=setInterval(()=>{$('scrub').value=(+$('scrub').value+1)%13;draw()},240)};
+$('scrub').oninput=()=>{stop();draw()};$('control').onchange=draw;$('scene').onchange=$('path').onchange=refresh;refresh();
+</script></html>

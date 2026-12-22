@@ -1,0 +1,4 @@
+# Numerical experiment (macOS arm64, Python 3.12)
+torch==2.14.1
+numpy==2.5.4
+pillow==12.3.0

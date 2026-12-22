@@ -1,0 +1,5 @@
+torch>=2.6
+numpy>=1.26
+pillow>=10.1
+# Optional for H.264 export. An OpenCV build with an H.264 encoder is required.
+opencv-python>=4.10
